@@ -37,7 +37,7 @@ export function tunnel({ e, alloc }) {
 
 // Narrower bands around typical portrait drag. The card uses the same ordering.
 export const VERDICTS = [
-  [1.43, 'Slippery as a teardrop.'],
+  [1.43, 'Slippery as a drop of blood.'],
   [1.95, 'Flies like a football.'],
   [2.45, 'Basically a brick.'],
   [2.8, 'A fridge on wheels.'],

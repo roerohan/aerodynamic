@@ -1,0 +1,180 @@
+namespace tunnel
+
+/// Lattice size. Columns 0 and NX-1 are the inlet and outlet, leaving 480 columns for SIMD.
+pub const NX: u64 = 482
+pub const NY: u64 = 240
+pub const CELLS: u64 = 115680
+/// Air speed in lattice units, and the viscosity's relaxation time.
+pub const WIND: f32 = 0.08
+pub const TAU: f32 = 0.51
+/// Column where the calming zone starts.
+pub const CALM: u64 = 438
+/// 18 * sqrt(2) * Cs^2 with Cs = 0.15: subgrid eddies, which keep the thin-air flow stable.
+pub const EDDY: f32 = 0.5727565
+
+
+@inline(always) priv fn at(f: [f32], plane: u64, i: u64) -> simd<f32, 4> {
+    std.simd.f32x4.load_slice(f, plane * CELLS + i)
+}
+@inline(always) priv fn put(mut f: [f32], plane: u64, i: u64, v: simd<f32, 4>) {
+    std.simd.f32x4.store_slice(v, mut f, plane * CELLS + i)
+}
+@inline(always) priv fn k(x: f32) -> simd<f32, 4> { std.simd.f32x4.splat(x) }
+
+/// Populations hold f - w, so still air is all zeros and f32 keeps its precision.
+/// Directions: 0 rest, 1 E, 2 N, 3 W, 4 S, 5 NE, 6 NW, 7 SW, 8 SE.
+priv fn eq_dev(dir: u64, ux: f32, uy: f32) -> f32 {
+    let cx: [f32; 9] = [0.0, 1.0, 0.0, -1.0, 0.0, 1.0, -1.0, -1.0, 1.0]
+    let cy: [f32; 9] = [0.0, 0.0, 1.0, 0.0, -1.0, 1.0, 1.0, -1.0, -1.0]
+    let w: f32 = if dir == 0 { 4.0 / 9.0 } else if dir < 5 { 1.0 / 9.0 } else { 1.0 / 36.0 }
+    let cu = cx[dir] * ux + cy[dir] * uy
+    w * (3.0 * cu + 4.5 * cu * cu - 1.5 * (ux * ux + uy * uy))
+}
+
+/// Fills the tunnel with moving air. A slight updraft breaks the symmetry of symmetric shapes.
+pub fn fill(mut f: [f32], solid: [f32]) {
+    for d: u64 in 0..9 {
+        let v = eq_dev(d, WIND, WIND * 0.03)
+        for i: u64 in 0..CELLS { f[d * CELLS + i] = if solid[i] > 0.5 { 0.0 } else { v } }
+    }
+}
+
+/// One time step from `a` into `b`. Returns the push on the solid along x and y.
+pub fn step(a: [f32], mut b: [f32], solid: [f32]) -> (f32, f32) {
+    let fx = k(0.0)
+    let fy = k(0.0)
+    let one = k(1.0)
+    let half = k(0.5)
+    let third = k(1.0 / 3.0)
+    let w0 = k(4.0 / 9.0)
+    let w1 = k(1.0 / 9.0)
+    let w2 = k(1.0 / 36.0)
+    let tau = k(TAU)
+    let tau2 = k(TAU * TAU)
+    let eddy = k(EDDY)
+    for y: u64 in 0..NY {
+        let row = y * NX
+        let up = if y == 0 { (NY - 1) * NX } else { row - NX }
+        let dn = if y == NY - 1 { 0 } else { row + NX }
+        let x: u64 = 1
+        while x < NX - 1 {
+            let i = row + x
+            let f0 = at(a, 0, i)
+            let f1 = at(a, 1, i - 1)
+            let f2 = at(a, 2, up + x)
+            let f3 = at(a, 3, i + 1)
+            let f4 = at(a, 4, dn + x)
+            let f5 = at(a, 5, up + x - 1)
+            let f6 = at(a, 6, up + x + 1)
+            let f7 = at(a, 7, dn + x + 1)
+            let f8 = at(a, 8, dn + x - 1)
+            let wall = std.simd.f32x4.load_slice(solid, i)
+            let m = wall > half
+
+            let east = f1 + f5 + f8
+            let west = f3 + f6 + f7
+            let north = f2 + f5 + f6
+            let south = f4 + f7 + f8
+            let ux = east - west
+            let uy = north - south
+            let rho = f0 + f1 + f2 + f3 + f4 + f5 + f6 + f7 + f8
+            let uu = ux * ux
+            let vv = uy * uy
+
+            // Thicker air near the exit calms the wake before it reaches the outlet.
+            let calm = if x > CALM { k((x - CALM).to_f32() * 0.01) } else { k(0.0) }
+            // So does air nearing the model's speed limit, which would otherwise blow up.
+            let rush = k(25.0) * std.simd.f32x4.max(uu + vv - k(0.04), k(0.0))
+            // Subgrid viscosity from the non-equilibrium stress.
+            let pxx = east + west - rho * third - uu
+            let pyy = north + south - rho * third - vv
+            let pxy = f5 + f7 - f6 - f8 - ux * uy
+            let q = std.simd.f32x4.sqrt(pxx * pxx + pyy * pyy + k(2.0) * pxy * pxy)
+            let te = half * (tau + std.simd.f32x4.sqrt(tau2 + eddy * q)) + calm + rush
+            let op = half / te
+            // Two-relaxation-time collision with the "magic" 1/4: walls stay put as viscosity moves.
+            let om = half / (k(0.25) / (te - half) + half)
+
+            let base = rho - k(1.5) * (uu + vv)
+            let r0 = (one / te)
+            let g0 = f0 - r0 * (f0 - w0 * base)
+
+            let e1 = w1 * (base + k(4.5) * uu)
+            let o1 = w1 * k(3.0) * ux
+            let s1 = op * (f1 + f3 - e1 - e1)
+            let d1 = om * (f1 - f3 - o1 - o1)
+            let e2 = w1 * (base + k(4.5) * vv)
+            let o2 = w1 * k(3.0) * uy
+            let s2 = op * (f2 + f4 - e2 - e2)
+            let d2 = om * (f2 - f4 - o2 - o2)
+            let c5 = ux + uy
+            let e5 = w2 * (base + k(4.5) * c5 * c5)
+            let o5 = w2 * k(3.0) * c5
+            let s5 = op * (f5 + f7 - e5 - e5)
+            let d5 = om * (f5 - f7 - o5 - o5)
+            let c6 = uy - ux
+            let e6 = w2 * (base + k(4.5) * c6 * c6)
+            let o6 = w2 * k(3.0) * c6
+            let s6 = op * (f6 + f8 - e6 - e6)
+            let d6 = om * (f6 - f8 - o6 - o6)
+
+            // Solid cells send what hit them straight back.
+            put(mut b, 0, i, std.simd.f32x4.select(m, f0, g0))
+            put(mut b, 1, i, std.simd.f32x4.select(m, f3, f1 - s1 - d1))
+            put(mut b, 3, i, std.simd.f32x4.select(m, f1, f3 - s1 + d1))
+            put(mut b, 2, i, std.simd.f32x4.select(m, f4, f2 - s2 - d2))
+            put(mut b, 4, i, std.simd.f32x4.select(m, f2, f4 - s2 + d2))
+            put(mut b, 5, i, std.simd.f32x4.select(m, f7, f5 - s5 - d5))
+            put(mut b, 7, i, std.simd.f32x4.select(m, f5, f7 - s5 + d5))
+            put(mut b, 6, i, std.simd.f32x4.select(m, f8, f6 - s6 - d6))
+            put(mut b, 8, i, std.simd.f32x4.select(m, f6, f8 - s6 + d6))
+            fx = fx + wall * ux
+            fy = fy + wall * uy
+            x += 4
+        }
+    }
+    ends(mut b)
+    (2.0 * std.simd.f32x4.reduce_add(fx), 2.0 * std.simd.f32x4.reduce_add(fy))
+}
+
+/// Fills the ghost columns for the next step. The inlet fixes the air speed (a moving wall) and the
+/// outlet fixes the pressure, so a wake can leave without pumping energy back in.
+priv fn ends(mut b: [f32]) {
+    let straight: f32 = 6.0 / 9.0 * WIND
+    let slanted: f32 = 6.0 / 36.0 * WIND
+    for y: u64 in 0..NY {
+        let row = y * NX
+        let up = if y == 0 { (NY - 1) * NX } else { row - NX }
+        let dn = if y == NY - 1 { 0 } else { row + NX }
+        let i = row + 1
+        b[CELLS + row] = b[3 * CELLS + i] + straight
+        b[5 * CELLS + up] = b[7 * CELLS + i] + slanted
+        b[8 * CELLS + dn] = b[6 * CELLS + i] + slanted
+
+        let o = row + NX - 2
+        let f1 = b[CELLS + o]
+        let f5 = b[5 * CELLS + o]
+        let f8 = b[8 * CELLS + o]
+        let ux = f1 + f5 + f8 - b[3 * CELLS + o] - b[6 * CELLS + o] - b[7 * CELLS + o]
+        let uy = b[2 * CELLS + o] + f5 + b[6 * CELLS + o] - b[4 * CELLS + o] - b[7 * CELLS + o] - f8
+        let still = 1.5 * (ux * ux + uy * uy)
+        let sum = ux + uy
+        let diff = uy - ux
+        b[3 * CELLS + o + 1] = 2.0 / 9.0 * (4.5 * ux * ux - still) - f1
+        b[6 * CELLS + up + NX - 1] = 2.0 / 36.0 * (4.5 * diff * diff - still) - f8
+        b[7 * CELLS + dn + NX - 1] = 2.0 / 36.0 * (4.5 * sum * sum - still) - f5
+    }
+}
+
+/// Reads the air velocity out of the populations: x in the first CELLS, y in the second.
+pub fn velocity(f: [f32], solid: [f32], mut vel: [f32]) {
+    let i: u64 = 0
+    while i < CELLS {
+        let air = k(1.0) - std.simd.f32x4.load_slice(solid, i)
+        let ux = at(f, 1, i) + at(f, 5, i) + at(f, 8, i) - at(f, 3, i) - at(f, 6, i) - at(f, 7, i)
+        let uy = at(f, 2, i) + at(f, 5, i) + at(f, 6, i) - at(f, 4, i) - at(f, 7, i) - at(f, 8, i)
+        std.simd.f32x4.store_slice(ux * air, mut vel, i)
+        std.simd.f32x4.store_slice(uy * air, mut vel, CELLS + i)
+        i += 4
+    }
+}

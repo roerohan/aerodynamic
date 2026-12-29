@@ -1,0 +1,20 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "aerodynamic",
+  "account_id": "7e18d02bdef040f9887abcca24453371",
+  "main": "worker/index.js",
+  "routes": [{ "pattern": "aerodynamic.roerohan.com", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "public", "binding": "ASSETS", "run_worker_first": ["/", "/api/*", "/card/*", "/u/*"] },
+  // Resizes pictures and removes busy backgrounds. `remote` makes `wrangler dev` use the real service,
+  // because the local stand-in can't remove backgrounds.
+  "images": { "binding": "IMAGES", "remote": true },
+  // Cut-out X pictures and share cards.
+  "r2_buckets": [{ "binding": "STORE", "bucket_name": "aerodynamic" }],
+  "ratelimits": [{ "name": "LIMIT", "namespace_id": "7301", "simple": { "limit": 20, "period": 60 } }],
+  // Cutting out a picture and drawing a share card take seconds of CPU, which needs the Workers Paid plan.
+  "limits": { "cpu_ms": 30000 },
+  "observability": { "enabled": true }
+}

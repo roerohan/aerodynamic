@@ -1,0 +1,61 @@
+namespace tunnel
+
+@export("wt_fill")
+pub fn wt_fill(mut f: [f32], solid: [f32]) { fill(mut f, solid) }
+
+/// Runs `pairs` double steps (a -> b -> a) and writes the mean push on the solid to `force`.
+@export("wt_run")
+pub fn wt_run(mut a: [f32], mut b: [f32], solid: [f32], mut force: [f32], pairs: u32) {
+    let x: f32 = 0.0
+    let y: f32 = 0.0
+    for _p: u32 in 0..pairs {
+        let (x1, y1) = step(a, mut b, solid)
+        let (x2, y2) = step(b, mut a, solid)
+        x = x + x1 + x2
+        y = y + y1 + y2
+    }
+    let n = std.num.max(pairs, 1).to_f32() * 2.0
+    force[0] = x / n
+    force[1] = y / n
+}
+
+@export("wt_velocity")
+pub fn wt_velocity(f: [f32], solid: [f32], mut vel: [f32]) { velocity(f, solid, mut vel) }
+
+@export("wt_cut")
+pub fn wt_cut(mut img: [u8]) -> u32 { cut(mut img) }
+
+@export("wt_place")
+pub fn wt_place(img: [u8], mut solid: [f32], mut spot: [f32]) -> u32 { place(img, mut solid, mut spot) }
+
+@export("wt_light")
+pub fn wt_light(mut dots: [f32], lead: f32) { light(mut dots, lead) }
+
+@export("wt_drift")
+pub fn wt_drift(mut dots: [f32], vel: [f32], solid: [f32], mut glow: [f32], w: u32, h: u32, steps: f32, seed: u32, lead: f32) {
+    drift(mut dots, vel, solid, mut glow, w.to_u64(), h.to_u64(), steps, seed, lead)
+}
+
+@export("wt_paint")
+pub fn wt_paint(glow: [f32], mut pixels: [u8], area: u32) { paint(glow, mut pixels, area.to_u64()) }
+
+/// Keeps every export alive in the library.
+@export("wt_root")
+pub fn root(flag: u32) -> u32 {
+    if flag == 0x424c4f44 {
+        let a: [f32; 1] = [0.0]
+        let b: [f32; 1] = [0.0]
+        let c: [f32; 1] = [0.0]
+        let s: [f32; 1] = [0.0]
+        wt_fill(mut a, s)
+        wt_run(mut a, mut b, s, mut c, 1)
+        wt_velocity(a, s, mut b)
+        let i: [u8; 1] = [0]
+        let _ = wt_cut(mut i)
+        let _ = wt_place(i, mut a, mut b)
+        wt_light(mut a, 0.0)
+        wt_drift(mut a, b, s, mut c, 1, 1, 1.0, 1, 0.0)
+        wt_paint(a, mut i, 1)
+    }
+    0
+}

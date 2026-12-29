@@ -1,0 +1,10 @@
+/// The wind tunnel: a D2Q9 lattice-Boltzmann solver, smoke and renderer. No imports, no capabilities.
+/// The same .wasm runs in the browser and in the Cloudflare Worker.
+Package {
+    name: "tunnel"
+    src: "."
+    entry: "tunnel.root"
+    caps: []
+    test_caps: []
+    ffi: Ffi { symbols: ["wt_*"] }
+}

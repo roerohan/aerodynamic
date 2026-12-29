@@ -1,0 +1,16 @@
+{
+  "name": "aerodynamic",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "puppeteer-core": "^24.43.1",
+    "wrangler": "^4.177.0"
+  },
+  "scripts": {
+    "build": "./build.sh",
+    "dev": "wrangler dev --port 8799",
+    "test": "node test/session.mjs && node test/physics.mjs",
+    "test:browser": "node test/browser.mjs /tmp",
+    "deploy": "wrangler deploy"
+  }
+}

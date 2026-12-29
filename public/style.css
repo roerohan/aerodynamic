@@ -1,0 +1,89 @@
+@font-face { font-family: Anton; font-display: swap; src: url(/fonts/anton.woff2) format('woff2') }
+@font-face { font-family: Mono; font-display: swap; src: url(/fonts/openmono-kinky.woff2) format('woff2') }
+/* --black is the colour the engine paints still air, so the tunnel has no edges. */
+:root { --black: #080203; --red: #ff2a3c; --bone: #f6e6df; --dim: #c98a84; --pad: clamp(18px, 3vw, 44px); color-scheme: dark }
+* { box-sizing: border-box; margin: 0 }
+[hidden] { display: none !important }
+body { background: var(--black); color: var(--dim); font: 1rem/1.5 Mono, ui-monospace, Menlo, monospace }
+main { position: relative; min-height: 100svh; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; padding: max(var(--pad), env(safe-area-inset-top)) max(var(--pad), env(safe-area-inset-right)) max(var(--pad), env(safe-area-inset-bottom)) max(var(--pad), env(safe-area-inset-left)) }
+#tunnel { position: absolute; inset: 0 }
+/* Shade behind the words only. */
+#shade { position: absolute; inset: 0; background: linear-gradient(#080203e6, #080203a0 20%, #08020300 36% 60%, #080203b0 80%, #080203f2) }
+#tunnel.over { outline: 6px solid var(--red); outline-offset: -6px }
+#subject { position: absolute }
+/* page.js sets the place and size. The edges fade, because the tunnel can be shorter than the screen. */
+#smoke { position: absolute; -webkit-mask: linear-gradient(#0000, #000 16% 84%, #0000); mask: linear-gradient(#0000, #000 16% 84%, #0000) }
+form, #result { position: relative; text-align: center }
+/* Blood's own lettering: Anton with inked edges. The input stays unfiltered so its caret is crisp. */
+h1, h2, #score { font-family: Anton, Impact, sans-serif; font-weight: 400 }
+h1 label, h2, #score { text-transform: uppercase; filter: url(#ink) }
+h1 label { display: inline-block }
+h1 { color: var(--red); font-size: min(6.4vw, 11.5svh); line-height: 1.12 }
+/* --em is how wide "@name?" is in ems (set in page.js), so long names shrink to fit the line. */
+.who { color: var(--bone); white-space: nowrap; display: inline-block; font-size: min(1em, calc((100vw - 2 * var(--pad)) / var(--em, 1))) }
+/* The hidden copy of the text sets the width, so the box is always as wide as the name. */
+.grow { display: inline-grid; border-bottom: .06em solid var(--red) }
+.grow::after { content: attr(data-text); visibility: hidden; white-space: pre; grid-area: 1/1; overflow: hidden }
+.grow input { grid-area: 1/1; width: 100%; min-width: 0; font: inherit; letter-spacing: inherit; color: inherit; background: none; border: 0; padding: 0; outline: 0; caret-color: var(--red) }
+.grow:focus-within { border-color: var(--bone) }
+input::placeholder { color: #a8716b; opacity: 1 }
+form p { margin-top: 12px }
+button, a, .link { font: inherit; color: var(--bone); background: none; border: 0; padding: 6px 0; cursor: pointer; text-decoration: underline; text-decoration-color: var(--red); text-decoration-thickness: 2px; text-underline-offset: 5px }
+button:hover, a:hover, .link:hover { color: var(--red) }
+button:focus-visible, a:focus-visible, .link:focus-within { outline: 2px solid var(--bone); outline-offset: 4px }
+button:disabled { color: var(--dim); text-decoration: none; cursor: default }
+form button { background: var(--red); color: var(--black); text-decoration: none; padding: 6px 16px; margin-right: 12px }
+form button:hover { background: var(--bone); color: var(--black) }
+#file { position: absolute; width: 1px; height: 1px; opacity: 0 }
+form #status { min-height: 1.5rem; margin-top: 6px; color: var(--bone) }
+h2 { color: var(--bone); font-size: min(6vw, 7svh); line-height: 1.2 }
+#share { display: flex; flex-wrap: wrap; justify-content: center; column-gap: 24px }
+#share[hidden] { display: flex !important; visibility: hidden } /* keeps its place */
+#score { color: var(--red); font-size: 21svh; line-height: 1.02 }
+#score.wait { color: #7d1a1c }
+@media (max-aspect-ratio: 1) {
+  h1 { font-size: min(10.4vw, 8svh) }
+  h1 label { display: block }
+  h2 { font-size: min(9vw, 5.4svh) }
+  #score { font-size: min(36vw, 17svh) }
+  #share { column-gap: 14px; font-size: min(1rem, 4vw) }
+}
+/* Phones on their side: the picture gets the middle, the words the corners. */
+@media (min-aspect-ratio: 1) and (max-height: 520px) {
+  body { font-size: .8rem }
+  h1 { font-size: min(6vw, 13vh) }
+  h2 { font-size: 8.5vh }
+  form p { margin-top: 4px }
+  form #status { min-height: 0; margin: 0 }
+  #result { display: flex; flex-direction: row-reverse; align-items: flex-end; justify-content: space-between; text-align: left }
+  #result div { max-width: 34vw }
+  #share { justify-content: flex-start; column-gap: 14px }
+  #score { font-size: 42vh; line-height: 1 }
+}
+@media (pointer: coarse) {
+  button, a, .link { min-height: 44px; display: inline-flex; align-items: center }
+  form button { padding-inline: 22px }
+}
+#info { padding: 0; margin: 0 -12px 0 0; width: 44px; height: 44px; background: none; color: var(--dim); display: inline-grid; place-items: center; vertical-align: middle }
+#info:hover { color: var(--bone) }
+#privacy, #compose { margin: auto; width: min(360px, 90vw); padding: 22px; background: var(--black); color: var(--bone); border: 1px solid #98202c; font-size: .92rem; max-height: 92svh }
+#privacy::backdrop, #compose::backdrop { background: #080203bc }
+#privacy strong { color: var(--red) }
+#privacy p, #compose p { margin: 12px 0 }
+#privacy a { display: inline; padding: 0 }
+#compose { text-align: center }
+#compose h2 { font-size: 2rem }
+#preview { display: block; margin: 12px auto; width: min(100%, 43svh); aspect-ratio: 1 }
+#close { margin-left: 24px }
+.sr { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden }
+#scale { display: flex; align-items: center; gap: 10px; width: min(100%, 320px); height: 36px; margin: 3px auto; color: var(--bone) }
+#scale.pending { visibility: hidden }
+#scale svg { width: 25px }
+#track { height: 4px; flex: 1; position: relative; background: linear-gradient(to right, var(--red) var(--mark), #68202a var(--mark)) }
+#track::after { content: ""; position: absolute; top: 50%; left: var(--mark); width: 10px; height: 10px; transform: translate(-50%,-50%) rotate(45deg); background: var(--bone); box-shadow: 0 0 0 2px var(--black) }
+@media (max-height: 700px) { #scale { height: 26px; margin: 0 auto } #scale svg { width: 21px } }
+#ask p:first-of-type { display: flex; align-items: center; justify-content: center; font-size: min(1em, 4vw) }
+@media (max-width: 400px) {
+  #ask button[type="button"] { flex: 0 0 44px }
+  #ask button:first-child { padding-inline: 12px; margin-right: 10px }
+}

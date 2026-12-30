@@ -139,7 +139,7 @@ function show() {
   if (share.card) {
     // Have X's preview drawn now, so it is ready before X asks for it.
     const drag = result.drag.toFixed(2)
-    share.link += `&d=${drag}&v=2`
+    share.link += `&d=${drag}`
     history.replaceState(null, '', share.link)
     fetch(`${share.card}${drag}.png`, { method: 'POST', body: wind.snapshot() }).catch(() => {})
     share.card = null

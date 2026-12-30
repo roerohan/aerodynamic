@@ -101,7 +101,7 @@ async function page(env, request, url) {
   const response = await env.ASSETS.fetch(new URL('/', url))
   const handle = url.pathname.slice(3), id = url.searchParams.get('p') ?? '', drag = url.searchParams.get('d') ?? '', known = HANDLE.test(handle) && PICTURE.test(id)
   const title = `How aerodynamic is ${known ? '@' + handle : 'your profile picture'}?`, set = value => ({ element: el => el.setAttribute('content', value) })
-  const image = known && /^\d{1,2}\.\d\d$/.test(drag) ? `${url.origin}/card/${id}/${drag}.png?v=2` : `${url.origin}/og.png?v=3`
+  const image = known && /^\d{1,2}\.\d\d$/.test(drag) ? `${url.origin}/card/${id}/${drag}.png` : `${url.origin}/og.png`
   return new HTMLRewriter()
     .on('title', { element: el => el.setInnerContent(title) })
     .on('meta[property="og:title"]', set(title))
@@ -116,6 +116,12 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url), path = url.pathname
     try {
+      // Keep links from older posts working without publishing versioned URLs.
+      if (['GET', 'HEAD'].includes(request.method) && url.searchParams.has('v') &&
+          (path === '/' || path === '/og.png' || path.startsWith('/u/') || CARD.test(path))) {
+        url.searchParams.delete('v')
+        return Response.redirect(url.href, 308)
+      }
       if (path === '/api/cutout' && request.method === 'POST') {
         if (Number(request.headers.get('Content-Length') ?? Infinity) > 8e6) throw new Problem(413, 'Use a picture under 8 MB.')
         await limit(env, request)
@@ -134,7 +140,7 @@ export default {
       if (path.startsWith('/api/avatar/')) return picture(await avatar(env, request, path.slice(12)))
       if (wanted) {
         const key = `card/${wanted[1]}/${wanted[2]}.png`
-        const kept = await env.STORE.get('10/' + key) ?? (url.searchParams.has('v') ? null : await env.STORE.get('9/' + key))
+        const kept = await env.STORE.get('10/' + key)
         return kept ? png(kept.body, FOREVER) : new Response(null, { status: 302, headers: { Location: '/og.png', 'Cache-Control': 'no-store' } })
       }
       if (path === '/' || path.startsWith('/u/')) return await page(env, request, url)

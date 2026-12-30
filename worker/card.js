@@ -7,7 +7,7 @@ const W = 1200, H = 628
 const TUNNEL = 1800, LEFT = 130, TOP = (TUNNEL / 2 - H) / 2 // the part of the tunnel that shows
 // lettering.png, made by test/lettering.mjs: a row of digits, then one line for each verdict,
 // then "out of 100" and the headline.
-export const LETTERS = { digit: 150, tall: 300, line: 92, wide: 1800 }
+export const LETTERS = { cardWidth: W, digit: 150, tall: 300, line: 92, wide: 1800 }
 
 // The visitor's browser has already run the simulation, which would take the Worker half a minute, so
 // this only draws its snapshot. `lettering` is the bytes of lettering.png. Without `drag`, the card
@@ -28,7 +28,7 @@ export async function drawCard(instance, rgba, lettering, snapshot, drag) {
 
   const { rgba: ink } = await decode(lettering), { digit, tall, line, wide } = LETTERS
   const row = (n, x, y) => stamp(canvas, ink, wide, 0, tall + n * line, wide, line, x, y, 1)
-  if (drag === undefined) row(VERDICTS.length + 1, 44, 30)
+  if (drag === undefined) row(VERDICTS.length + 1, 0, 30)
   else {
     const result = judge(drag), digits = String(result.score)
     row(result.level, 44, 30)

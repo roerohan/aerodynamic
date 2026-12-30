@@ -6,7 +6,7 @@ import { drawCard, LETTERS } from '../worker/card.js'
 import { decode } from '../worker/png.js'
 const read = f => readFileSync('public/' + f), lines = VERDICTS.map(([, text]) => text)
 const b = await puppeteer.launch({ executablePath: process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' }), p = await b.newPage()
-const [ink, drop] = await p.evaluate(async (font, ink, lines, { digit, tall, line, wide }, SHARP, art) => {
+const [ink, drop] = await p.evaluate(async (font, ink, lines, { cardWidth, digit, tall, line, wide }, SHARP, art) => {
   const f = new FontFace('B', `url(data:font/woff2;base64,${font})`, {}); document.fonts.add(await f.load())
   document.body.innerHTML = ink
   const c = Object.assign(document.createElement('canvas'), { width: wide, height: tall + line * (lines.length + 2) }), g = c.getContext('2d')
@@ -15,7 +15,11 @@ const [ink, drop] = await p.evaluate(async (font, ink, lines, { digit, tall, lin
   for (let i = 0; i < 10; i++) put(i, 310, i * digit + digit / 2, tall - 14)
   g.textAlign = 'left'; g.fillStyle = '#f6e6df'
   lines.forEach((l, i) => put(l.toUpperCase(), 78, 4, tall + i * line + 78))
-  put('HOW AERODYNAMIC IS YOUR PROFILE PICTURE?', 70, 4, tall + (lines.length + 1) * line + 74)
+  const headline = 'HOW AERODYNAMIC IS YOUR PROFILE PICTURE?'
+  g.textAlign = 'center'
+  g.font = '70px B'
+  const size = Math.floor(70 * (cardWidth - 144) / g.measureText(headline).width)
+  put(headline, size, cardWidth / 2, tall + (lines.length + 1) * line + 74)
   g.textAlign = 'right'; put('OUT OF 100', 50, wide - 4, tall + lines.length * line + 60)
   const surface = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h })
   const d = surface(SHARP, SHARP); d.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(new Function('surface', 'SHARP', art + '; return drop()')(surface, SHARP)), SHARP, SHARP), 0, 0)

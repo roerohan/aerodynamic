@@ -101,7 +101,7 @@ async function page(env, request, url) {
   const response = await env.ASSETS.fetch(new URL('/', url))
   const handle = url.pathname.slice(3), id = url.searchParams.get('p') ?? '', drag = url.searchParams.get('d') ?? '', known = HANDLE.test(handle) && PICTURE.test(id)
   const title = `How aerodynamic is ${known ? '@' + handle : 'your profile picture'}?`, set = value => ({ element: el => el.setAttribute('content', value) })
-  const image = known && /^\d{1,2}\.\d\d$/.test(drag) ? `${url.origin}/card/${id}/${drag}.png?v=2` : `${url.origin}/og.png`
+  const image = known && /^\d{1,2}\.\d\d$/.test(drag) ? `${url.origin}/card/${id}/${drag}.png?v=2` : `${url.origin}/og.png?v=3`
   return new HTMLRewriter()
     .on('title', { element: el => el.setInnerContent(title) })
     .on('meta[property="og:title"]', set(title))
